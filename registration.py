@@ -8,7 +8,13 @@ def main(page: ft.Page):
     page.bgcolor = theme.BACKGROUND
     page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
     page.vertical_alignment = ft.MainAxisAlignment.CENTER
-    page.padding = 20
+    page.padding = 16
+    page.scroll = ft.ScrollMode.AUTO
+
+    def get_card_width():
+        if page.width:
+            return min(page.width - 32, 400)
+        return 400
 
     login_field = ft.TextField(
         label = "Логин",
@@ -124,23 +130,30 @@ def main(page: ft.Page):
     registration_card = ft.Container(
         content = ft.Column(
             controls = [
-                ft.Text(
-                    "Создать аккаунт",
-                    size = theme.TITLE_SIZE,
-                    weight = ft.FontWeight.BOLD,
-                    color = theme.TEXT
+                ft.Container(
+                    content = ft.Text(
+                        "Создать аккаунт",
+                        size = theme.TITLE_SIZE,
+                        weight = ft.FontWeight.BOLD,
+                        color = theme.TEXT,
+                        text_align = ft.TextAlign.CENTER
+                    ),
+                    alignment = ft.Alignment.CENTER
                 ),
 
-                ft.Text(
-                    "Заполните данные для регистрации",
-                    size = theme.SUBTITLE_SIZE,
-                    color = theme.TEXT_SECONDARY
+                ft.Container(
+                    ft.Text(
+                        "Заполните данные для регистрации",
+                        size = theme.SUBTITLE_SIZE,
+                        color = theme.TEXT_SECONDARY,
+                        text_align = ft.TextAlign.CENTER
+                    ),
+                    alignment = ft.Alignment.CENTER
                 ),
 
                 login_field,
                 password_field,
                 confirm_password_field,
-
                 register_button,
                 message,
 
@@ -153,11 +166,12 @@ def main(page: ft.Page):
                         ),
                         login_link
                     ],
-                    alignment = ft.MainAxisAlignment.CENTER
+                    alignment = ft.MainAxisAlignment.CENTER,
+                    wrap = True
                 )
             ],
             spacing = 15,
-            horizontal_alignment = ft.CrossAxisAlignment.CENTER
+            horizontal_alignment = ft.CrossAxisAlignment.STRETCH
         ),
         width = 400,
         padding = 30,
@@ -166,8 +180,12 @@ def main(page: ft.Page):
         border_radius = 20
     )
 
-    page.add(
-        registration_card
-    )
+    def resize_page(e):
+        registration_card.width = get_card_width()
+        page.update()
+
+    page.on_resize = resize_page
+
+    page.add(registration_card)
 
 ft.run(main)
