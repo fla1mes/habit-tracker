@@ -3,7 +3,7 @@ from services.auth_service import register_user, UserAlreadyExistsError
 import flet as ft
 import theme
 
-def main(page: ft.Page):
+def main(page: ft.Page, on_go_to_login):
     page.title = "Habit Tracker"
     page.bgcolor = theme.BACKGROUND
     page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
@@ -121,9 +121,14 @@ def main(page: ft.Page):
 
     login_link = ft.TextButton(
         content="Войти",
-        on_click=lambda e: print(
-            "Переход на экран входа"
-        )
+        on_click=lambda e: on_go_to_login(),
+        style = ft.ButtonStyle(
+            color = theme.PRIMARY,
+            padding = ft.Padding.symmetric(
+                horizontal = 5,
+                vertical = 0,
+            ),
+        ),
     )
 
 
@@ -188,4 +193,3 @@ def main(page: ft.Page):
 
     page.add(registration_card)
 
-ft.run(main)
