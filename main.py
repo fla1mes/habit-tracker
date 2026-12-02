@@ -4,6 +4,7 @@ import theme
 from login import build_login_view
 from registration import main as build_registration_view
 from main_view import build_main_view
+from completed import build_completed_view
 
 def main(page: ft.Page):
     page.title = "Habit Tracker"
@@ -25,12 +26,16 @@ def main(page: ft.Page):
         page.clean()
         build_registration_view(
             page,
-            on_go_to_login=show_login
+            on_go_to_login=show_login,
+            on_registration_success = show_home
         )
 
-    def show_home():
-        page.clean()
 
+    def show_home():
+        show_active()
+
+    def show_active():
+        page.clean()
         page.add(
             build_main_view(
                 page=page,
@@ -44,16 +49,46 @@ def main(page: ft.Page):
 
         page.update()
 
-    # Временные обработчики до подключения остальных экранов
+    def show_completed():
+        page.clean()
+        page.add(
+            build_completed_view(
+                page = page,
+                user_name = page.user_name,
+                on_tab_change = show_tab
+            )
+        )
+        page.update()
+
+    def show_archive():
+        page.clean()
+        page.add(
+            ft.Container(
+                content = ft.Text(
+                    "arhiv poka pust",
+                    size = theme.TEXT_SIZE,
+                    color = theme.TEXT_SECONDARY
+                ),
+                expand = True,
+                alignment = ft.Alignment.CENTER,
+                bgcolor = theme.BACKGROUND
+            )
+        )
+        page.update()
+
+    def show_tab(tab_name):
+        if tab_name == "Активные":
+            show_active()
+        elif tab_name == "Выполненные":
+            show_completed()
+        elif tab_name == "Архив":
+            show_archive()
 
     def show_settings():
         print("Переход к настройкам")
 
     def show_add_habit():
         print("Переход к созданию привычки")
-
-    def show_tab(tab_name):
-        print(f"Выбрана вкладка: {tab_name}")
 
     def show_habit_details(habit):
         print(f"Выбрана привычка: {habit['name']}")

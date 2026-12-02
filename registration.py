@@ -3,7 +3,7 @@ from services.auth_service import register_user, UserAlreadyExistsError
 import flet as ft
 import theme
 
-def main(page: ft.Page, on_go_to_login):
+def main(page: ft.Page, on_go_to_login, on_registration_success):
     page.title = "Habit Tracker"
     page.bgcolor = theme.BACKGROUND
     page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
@@ -92,21 +92,26 @@ def main(page: ft.Page, on_go_to_login):
 
             try:
                 user = register_user(db, username, password)
-
-                message.value = "Регистрация прошла успешно!"
-                message.color = theme.SUCCESS
+                page.user_name = user.username
+                registration_successful = True
 
             except UserAlreadyExistsError:
                 message.value = "Такой логин уже занят!"
                 message.color = theme.DANGER
+                registration_successful = False
 
             except Exception as error:
                 message.value = "Ошибка регистрации!"
                 message.color = theme.DANGER
                 print(error)
+                registration_successful = False
 
             finally:
                 db.close()
+
+            if registration_successful:
+                on_registration_success()
+                return
 
         page.update()
 
