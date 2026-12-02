@@ -1,6 +1,9 @@
 import flet as ft
 import theme
 from datetime import datetime
+from database.session import SessionLocal
+from services.habit_service import get_user_habits, clear_archive
+from database.models import User
 
 
 def build_archive_view(page: ft.Page, user_name: str, on_settings, on_add_habit, on_tab_change, on_restore_habit,
@@ -9,11 +12,19 @@ def build_archive_view(page: ft.Page, user_name: str, on_settings, on_add_habit,
     Экран «Архив».
     """
 
-    #Заглушка: данные архивных привычек
-    habits = [
-        {"name": "Зарядка", "archived_date": "25 ноября"},
-        {"name": "Читать 20 мин", "archived_date": "20 ноября"},
-    ]
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.username == user_name).first()
+        if user:
+            habits_db = get_user_habits(db, user.id, include_archived=True)
+            habits = [
+                {"id": h.id, "name": h.title, "archived_date": h.created_at.strftime("%d %B")}
+                for h in habits_db if h.is_archived
+            ]
+        else:
+            habits = []
+    finally:
+        db.close()
 
     months = [
         "января", "февраля", "марта", "апреля",
@@ -109,6 +120,13 @@ def build_archive_view(page: ft.Page, user_name: str, on_settings, on_add_habit,
         page.update()
 
     def confirm_clear(e):
+        db = SessionLocal()
+        try:
+            user = db.query(User).filter(User.username == user_name).first()
+            if user:
+                clear_archive(db, user.id)
+        finally:
+            db.close()
         page.pop_dialog()
         page.update()
         on_clear_archive()
