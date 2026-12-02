@@ -1,6 +1,9 @@
 import flet as ft
 import theme
 from datetime import datetime
+from database.session import SessionLocal
+from services.habit_service import get_user_habits, calculate_streak, mark_habit_completed, unmark_habit_completed
+from database.models import User
 
 
 def build_main_view(page: ft.Page, user_name: str, on_settings, on_add_habit, on_tab_change, on_habit_click):
@@ -13,12 +16,24 @@ def build_main_view(page: ft.Page, user_name: str, on_settings, on_add_habit, on
     on_habit_click - заглушка для нажатия на привычку (переход на экран детали)
     """
 
-    #Заглушка: данные активных привычек
-    habits = [
-        {"name": "Пить воду", "streak": 5},
-        {"name": "Зарядка", "streak": 12},
-        {"name": "Читать 20 мин", "streak": 3},
-    ]
+    #получаем привычки пользователя
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.username == user_name).first()
+        if user:
+            habits_db = get_user_habits(db, user.id, include_archived=False)
+            habits = []
+            for h in habits_db:
+                streak = calculate_streak(db, h.id)
+                habits.append({
+                    "id": h.id,
+                    "name": h.title,
+                    "streak": streak,
+                })
+        else:
+            habits = []
+    finally:
+        db.close()
 
     #Дата
     months = [
@@ -66,12 +81,25 @@ def build_main_view(page: ft.Page, user_name: str, on_settings, on_add_habit, on
     habit_list = ft.Column(spacing=10)
 
     def create_habit_card(habit):
+        def on_checkbox_change(e, habit_id=habit["id"]):
+            db = SessionLocal()
+            try:
+                user = db.query(User).filter(User.username == user_name).first()
+                if user:
+                    if e.control.value:
+                        mark_habit_completed(db, habit_id, user.id)
+                    else:
+                        unmark_habit_completed(db, habit_id, user.id)
+            finally:
+                db.close()
+            page.update()
+
         checkbox = ft.Checkbox(
             value=False,
             check_color=theme.SUCCESS,
             fill_color=ft.Colors.TRANSPARENT,
             border_side=ft.BorderSide(1, theme.TEXT_SECONDARY),
-            on_change=lambda e: print(f"Привычка '{habit['name']}' отмечена.")
+            on_change=on_checkbox_change,
         )
 
         # Контейнер карточки
