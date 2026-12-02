@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session
 from typing import List, Optional
-from database.models import Habit
+from database.models import Habit, HabitLog
+from datetime import date, timedelta, datetime
 
 class HabitNotFoundError(Exception):
     """Вызывается, если привычка не найдена или принадлежит другому пользователю"""
@@ -59,3 +60,107 @@ def delete_habit(db: Session, habit_id: int, user_id: int) -> None:
     habit = get_habit_by_id(db, habit_id, user_id)
     db.delete(habit)
     db.commit()
+
+
+def mark_habit_completed(db: Session, habit_id: int, user_id: int, target_date: date = None) -> HabitLog:
+    """
+    Отмечает привычку выполненной на определенную дату (по умолчанию сегодня)
+    Если она уже отмечена на эту дату, ничего не делает (защита от дублей)
+    """
+    if target_date is None:
+        target_date = date.today()
+
+    # Проверяем, что привычка принадлежит пользователю
+    habit = get_habit_by_id(db, habit_id, user_id)
+
+    # Ищем, нет ли уже отметки на эту дату
+    existing_log = db.query(HabitLog).filter(
+        HabitLog.habit_id == habit_id,
+        HabitLog.completed_date == target_date
+    ).first()
+
+    if existing_log:
+        return existing_log # Уже выполнено
+
+    # Создаем новую запись
+    new_log = HabitLog(habit_id=habit_id, completed_date=target_date)
+    db.add(new_log)
+    db.commit()
+    db.refresh(new_log)
+    return new_log
+
+
+def unmark_habit_completed(db: Session, habit_id: int, user_id: int, target_date: date = None) -> None:
+    """Отменяет выполнение привычки на определенную дату"""
+    if target_date is None:
+        target_date = date.today()
+        
+    get_habit_by_id(db, habit_id, user_id) # Проверка доступа
+
+    log = db.query(HabitLog).filter(
+        HabitLog.habit_id == habit_id,
+        HabitLog.completed_date == target_date
+    ).first()
+
+    if log:
+        db.delete(log)
+        db.commit()
+
+
+def calculate_streak(db: Session, habit_id: int) -> int:
+    """
+    Считает текущую серию (сколько дней подряд привычка выполнялась)
+    Например, если отмечено 1, 2, 3 ноября, а сегодня 3 ноября — серия 3
+    """
+    # Получаем все отметки по убыванию даты
+    logs = db.query(HabitLog).filter(
+        HabitLog.habit_id == habit_id
+    ).order_by(HabitLog.completed_date.desc()).all()
+
+    if not logs:
+        return 0
+
+    streak = 0
+    # Ожидаемая дата: начинаем с сегодня или с последней отметки, если она была вчера
+    today = date.today()
+    check_date = today
+    
+    # Если последняя отметка была не сегодня и не вчера, серия прервалась
+    if logs[0].completed_date < today - timedelta(days=1):
+        return 0
+
+    # Идем по логам и ищем непрерывную цепочку
+    logged_dates = {log.completed_date for log in logs} # Множество для быстрого поиска
+    
+    while check_date in logged_dates:
+        streak += 1
+        check_date -= timedelta(days=1)
+
+    return streak
+
+def clear_archive(db: Session, user_id: int, days_old: int = None) -> int:
+    """
+    Удаляет привычки из архива
+    :param days_old: Если указано, удаляет только те, что были архивированы более N дней назад
+                     Если None, удаляет весь архив
+    :return: Количество удаленных привычек
+    """
+    query = db.query(Habit).filter(
+        Habit.user_id == user_id,
+        Habit.is_archived == True
+    )
+
+    # Примечание: в нашей модели нет поля "дата архивации". 
+    # Для простоты используем created_at, но в идеале нужно добавить поле archived_at.
+    if days_old is not None:
+        cutoff_date = datetime.now() - timedelta(days=days_old)
+        query = query.filter(Habit.created_at < cutoff_date)
+
+    habits_to_delete = query.all()
+    count = len(habits_to_delete)
+
+    for habit in habits_to_delete:
+        db.delete(habit) # Каскадное удаление удалит и логи (благодаря ondelete="CASCADE")
+    
+    db.commit()
+    return count
