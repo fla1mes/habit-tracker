@@ -164,3 +164,15 @@ def clear_archive(db: Session, user_id: int, days_old: int = None) -> int:
     
     db.commit()
     return count
+
+def unarchive_habit(db: Session, habit_id: int, user_id: int) -> Habit:
+    """Возвращает привычку из архива в активные"""
+    habit = get_habit_by_id(db, habit_id, user_id)
+    
+    if not habit.is_archived:
+        return habit # Она и так активна, ничего не делаем
+        
+    habit.is_archived = False
+    db.commit()
+    db.refresh(habit)
+    return habit
