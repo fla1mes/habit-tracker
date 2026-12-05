@@ -12,6 +12,9 @@ class InvalidCredentialsError(Exception):
     """Вызывается, если логин или пароль неверные."""
     pass
 
+class InvalidPasswordError(Exception):
+    """Вызывается, если текущий пароль введен неверно."""
+    pass
 
 
 def register_user(db: Session, username: str, password: str) -> User:
@@ -64,3 +67,35 @@ def authenticate_user(db: Session, username: str, password: str) -> User:
 
     
     return user
+
+def change_password(db: Session, user_id: int, current_password: str, new_password: str) -> bool:
+    """
+    Меняет пароль пользователя
+    
+    :param db: Сессия SQLAlchemy
+    :param user_id: ID пользователя, который меняет пароль
+    :param current_password: Текущий пароль (для проверки)
+    :param new_password: Новый пароль
+    :return: True, если пароль успешно изменен
+    :raises InvalidPasswordError: если текущий пароль неверный
+    :raises ValueError: если новый пароль слишком короткий или пустой
+    """
+    # 1. Валидация нового пароля (базовая)
+    if not new_password or len(new_password) < 6:
+        raise ValueError("Новый пароль должен содержать минимум 6 символов.")
+
+    # 2. Находим пользователя
+    from database.models import User
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise ValueError("Пользователь не найден.")
+
+    # 3. Проверяем текущий пароль
+    if not verify_password(current_password, user.password_hash):
+        raise InvalidPasswordError("Текущий пароль введен неверно.")
+
+    # 4. Хешируем и сохраняем новый пароль
+    user.password_hash = get_password_hash(new_password)
+    db.commit()
+    
+    return True
