@@ -10,6 +10,7 @@ class User(Base):
     username = Column(String, unique=True, nullable=False, index=True)
     password_hash = Column(String, nullable=False)
     created_at = Column(DateTime, default=func.now(), nullable=False)
+    clear_period = Column(Integer,default=30, nullable=False)
     habits = relationship("Habit", back_populates="owner", cascade="all, delete-orphan")
     def __repr__(self) -> str:
         return f"<User(id={self.id}, username{self.username!r})>"
