@@ -99,3 +99,23 @@ def change_password(db: Session, user_id: int, current_password: str, new_passwo
     db.commit()
     
     return True
+
+def update_clear_period(db: Session, user_id: int, days: int) -> User:
+    """
+    Обновляет период хранения архива для пользователя
+    :param days: 7, 30, 90 или 0 (если 0 означает "Никогда")
+    """
+    from database.models import User
+    
+    # Валидация
+    if days < 0:
+        raise ValueError("Период очистки не может быть отрицательным")
+        
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise ValueError("Пользователь не найден")
+
+    user.clear_period = days
+    db.commit()
+    db.refresh(user)
+    return user
