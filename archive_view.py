@@ -2,29 +2,13 @@ import flet as ft
 import theme
 from datetime import datetime
 from database.session import SessionLocal
-from services.habit_service import get_user_habits, clear_archive
+from services.habit_service import get_user_habits, clear_archive, unarchive_habit
 from database.models import User
 
-
-def build_archive_view(page: ft.Page, user_name: str, on_settings, on_add_habit, on_tab_change, on_restore_habit,
-                       on_clear_archive):
+def build_archive_view(page: ft.Page, user_name: str, on_settings, on_tab_change):
     """
-    Экран «Архив».
+    Экран «Архив» с полным подключением к БД.
     """
-
-    db = SessionLocal()
-    try:
-        user = db.query(User).filter(User.username == user_name).first()
-        if user:
-            habits_db = get_user_habits(db, user.id, include_archived=True)
-            habits = [
-                {"id": h.id, "name": h.title, "archived_date": h.created_at.strftime("%d %B")}
-                for h in habits_db if h.is_archived
-            ]
-        else:
-            habits = []
-    finally:
-        db.close()
 
     months = [
         "января", "февраля", "марта", "апреля",
@@ -34,7 +18,6 @@ def build_archive_view(page: ft.Page, user_name: str, on_settings, on_add_habit,
     today = datetime.now()
     date_text = f"{today.day} {months[today.month - 1]}"
 
-    # --- Шапка: приветствие + шестерёнка ---
     greeting = ft.Column(
         controls=[
             ft.Text(
@@ -67,10 +50,36 @@ def build_archive_view(page: ft.Page, user_name: str, on_settings, on_add_habit,
         alignment=ft.MainAxisAlignment.SPACE_BETWEEN
     )
 
-    #Список архивных привычек
+    # Загрузка архивных привычек из БД
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.username == user_name).first()
+        if user:
+            habits_db = get_user_habits(db, user.id, include_archived=True)
+            habits = [
+                {"id": h.id, "name": h.title, "archived_date": h.created_at.strftime("%d %B")}
+                for h in habits_db if h.is_archived
+            ]
+        else:
+            habits = []
+    finally:
+        db.close()
+
+    #Список привычек
     habit_list = ft.Column(spacing=10)
 
     def create_habit_card(habit):
+        def on_restore(e, habit_id=habit["id"]):
+            db = SessionLocal()
+            try:
+                user = db.query(User).filter(User.username == user_name).first()
+                if user:
+                    unarchive_habit(db, habit_id, user.id)
+            finally:
+                db.close()
+            page.clean()
+            page.add(build_archive_view(page, user_name, on_settings, on_tab_change))
+
         card = ft.Container(
             content=ft.Row(
                 controls=[
@@ -99,7 +108,7 @@ def build_archive_view(page: ft.Page, user_name: str, on_settings, on_add_habit,
                             color=theme.PRIMARY,
                             padding=ft.Padding(left=5, top=0, right=5, bottom=0),
                         ),
-                        on_click=lambda e: on_restore_habit(habit),
+                        on_click=on_restore,
                     ),
                 ],
                 alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
@@ -115,6 +124,7 @@ def build_archive_view(page: ft.Page, user_name: str, on_settings, on_add_habit,
     for habit in habits:
         habit_list.controls.append(create_habit_card(habit))
 
+    #Диалог очистки архива
     def close_dialog(e):
         page.pop_dialog()
         page.update()
@@ -129,7 +139,8 @@ def build_archive_view(page: ft.Page, user_name: str, on_settings, on_add_habit,
             db.close()
         page.pop_dialog()
         page.update()
-        on_clear_archive()
+        page.clean()
+        page.add(build_archive_view(page, user_name, on_settings, on_tab_change))
 
     dialog = ft.AlertDialog(
         modal=True,
@@ -137,32 +148,28 @@ def build_archive_view(page: ft.Page, user_name: str, on_settings, on_add_habit,
         content=ft.Text("Это действие нельзя отменить.", size=theme.SMALL_TEXT_SIZE, color=theme.TEXT_SECONDARY),
         actions=[
             ft.TextButton("Отмена", on_click=close_dialog),
-    ft.TextButton("Удалить", on_click=confirm_clear, style=ft.ButtonStyle(color=theme.DANGER)),
-    ],
-    actions_alignment = ft.MainAxisAlignment.END,
+            ft.TextButton("Удалить", on_click=confirm_clear, style=ft.ButtonStyle(color=theme.DANGER)),
+        ],
+        actions_alignment=ft.MainAxisAlignment.END,
     )
 
     def open_dialog(e):
         page.show_dialog(dialog)
         page.update()
 
-    clear_archive_button = ft.Row(
-        controls=[
-            ft.OutlinedButton(
-                content="Очистить архив",
-                style=ft.ButtonStyle(
-                    color=theme.DANGER,
-                    side=ft.BorderSide(1, theme.DANGER),
-                    shape=ft.RoundedRectangleBorder(radius=theme.BUTTON_RADIUS),
-                ),
-                on_click=open_dialog,
-                expand=True,
-                height=theme.BUTTON_HEIGHT,
-            )
-        ],
+    #Кнопка "Очистить архив"
+    clear_archive_button = ft.OutlinedButton(
+        content="Очистить архив",
+        style=ft.ButtonStyle(
+            color=theme.DANGER,
+            side=ft.BorderSide(1, theme.DANGER),
+            shape=ft.RoundedRectangleBorder(radius=theme.BUTTON_RADIUS),
+        ),
+        on_click=open_dialog,
+        width=theme.BUTTON_WIDTH,
+        height=theme.BUTTON_HEIGHT,
     )
 
-    #Вкладки
     tab_buttons = {}
 
     def create_tab(name, is_active=False):
@@ -192,7 +199,7 @@ def build_archive_view(page: ft.Page, user_name: str, on_settings, on_add_habit,
         spacing=8
     )
 
-    # Сборка экрана
+    #Сборка экрана
     content = ft.Column(
         controls=[
             header,
@@ -204,7 +211,7 @@ def build_archive_view(page: ft.Page, user_name: str, on_settings, on_add_habit,
             habit_list,
         ],
         spacing=5,
-        expand=True
+        expand=True,
     )
 
     return ft.Container(
@@ -213,3 +220,8 @@ def build_archive_view(page: ft.Page, user_name: str, on_settings, on_add_habit,
         bgcolor=theme.BACKGROUND,
         padding=20
     )
+
+
+
+
+
