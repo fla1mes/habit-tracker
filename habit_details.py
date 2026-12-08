@@ -1,6 +1,18 @@
 import flet as ft
 import theme
 
+from datetime import date, timedelta
+from database.session import SessionLocal
+from database.models import HabitLog
+from services.habit_service import (
+    get_habit_by_id,
+    calculate_streak,
+    mark_habit_completed
+)
+
+USER_ID = 1  # Временно, до подключения авторизации
+HABIT_ID = 1  # Временно, позже будет передаваться выбранная привычка
+
 def main(page: ft.Page):
     page.title = "Привычка"
     page.bgcolor = theme.BACKGROUND
@@ -13,102 +25,142 @@ def main(page: ft.Page):
             return min(page.width - 40, 400)
         return 400
 
-    habit_name = "Пить воду"
-    habit_period = "Ежедневно"
-    streak = 7
+    period_names = {
+        1: "Ежедневно",
+        7: "Еженедельно",
+        30: "Ежемесячно"
+    }
+
+    db = SessionLocal()
+    try:
+        habit = get_habit_by_id(db, HABIT_ID, USER_ID)
+        habit_name = habit.title
+        habit_period = period_names.get(
+            habit.frequency_days, "Ежедневно"
+        )
+        streak = calculate_streak(db, HABIT_ID)
+    except Exception as error:
+        print("Ошибка загрузки привычки:", error)
+        habit_name = "Привычка не найдена"
+        habit_period = "—"
+        streak = 0
+    finally:
+        db.close()
 
     back_button = ft.IconButton(
-        icon = ft.Icons.ARROW_BACK,
-        icon_color = theme.TEXT,
-        icon_size = 24,
-        on_click = lambda e: print("Возврат назад")
+        icon=ft.Icons.ARROW_BACK,
+        icon_color=theme.TEXT,
+        icon_size=24,
+        on_click=lambda e: print("Возврат назад")
     )
 
     edit_button = ft.IconButton(
-        icon = ft.Icons.EDIT_OUTLINED,
-        icon_color = theme.PRIMARY,
-        icon_size = 22,
-        on_click = lambda e: print("Открыть редактирование")
+        icon=ft.Icons.EDIT_OUTLINED,
+        icon_color=theme.PRIMARY,
+        icon_size=22,
+        on_click=lambda e: print("Открыть редактирование")
     )
 
     header = ft.Row(
-        controls = [
+        controls=[
             back_button,
             ft.Text(
                 habit_name,
-                size = theme.TITLE_SIZE,
-                weight = ft.FontWeight.BOLD,
-                color = theme.TEXT,
-                expand = True,
-                text_align = ft.TextAlign.CENTER
+                size=theme.TITLE_SIZE,
+                weight=ft.FontWeight.BOLD,
+                color=theme.TEXT,
+                expand=True,
+                text_align=ft.TextAlign.CENTER
             ),
             edit_button
         ],
-        vertical_alignment = ft.CrossAxisAlignment.CENTER
+        vertical_alignment=ft.CrossAxisAlignment.CENTER
     )
 
     period_label = ft.Text(
         "Периодичность",
-        size = theme.SUBTITLE_SIZE,
-        color = theme.TEXT_SECONDARY
+        size=theme.SUBTITLE_SIZE,
+        color=theme.TEXT_SECONDARY
     )
 
     period_value = ft.Text(
         habit_period,
-        size = theme.HEADING_SIZE,
-        color = theme.TEXT,
-        weight = ft.FontWeight.BOLD
+        size=theme.HEADING_SIZE,
+        color=theme.TEXT,
+        weight=ft.FontWeight.BOLD
     )
 
     streak_label = ft.Text(
         "Текущая серия",
-        size = theme.SUBTITLE_SIZE,
-        color = theme.TEXT_SECONDARY
+        size=theme.SUBTITLE_SIZE,
+        color=theme.TEXT_SECONDARY
     )
 
     streak_value = ft.Text(
         f"🔥 {streak} дней",
-        size = theme.TITLE_SIZE,
-        color = theme.TEXT,
-        weight = ft.FontWeight.BOLD
+        size=theme.TITLE_SIZE,
+        color=theme.TEXT,
+        weight=ft.FontWeight.BOLD
     )
 
     info_card = ft.Container(
-        content = ft.Column(
-            controls = [
+        content=ft.Column(
+            controls=[
                 period_label,
                 period_value,
-                ft.Container(height = 5),
-                ft.Divider(color = theme.BORDER, height = 1),
+                ft.Container(height=5),
+                ft.Divider(color=theme.BORDER, height=1),
                 streak_label,
                 streak_value
             ],
-            spacing = 8
+            spacing=8
         ),
-        bgcolor = theme.INPUT_BG,
-        border_radius = theme.INPUT_RADIUS,
-        padding = 18,
-        width = get_content_width()
+        bgcolor=theme.INPUT_BG,
+        border_radius=theme.INPUT_RADIUS,
+        padding=18,
+        width=get_content_width()
     )
 
     history_title = ft.Text(
         "История выполнения",
-        size = theme.HEADING_SIZE,
-        color = theme.TEXT,
-        weight = ft.FontWeight.BOLD
+        size=theme.HEADING_SIZE,
+        color=theme.TEXT,
+        weight=ft.FontWeight.BOLD
     )
 
-    days = [
-        ("Понедельник", True),
-        ("Вторник", True),
-        ("Среда", True),
-        ("Четверг", True),
-        ("Пятница", True),
-        ("Суббота", True),
-        ("Воскресенье", False)
+    weekdays = [
+        "Понедельник",
+        "Вторник",
+        "Среда",
+        "Четверг",
+        "Пятница",
+        "Суббота",
+        "Воскресенье"
     ]
 
-    history_list = ft.Column(spacing = 12)
+    today = date.today()
+    days = []
+
+    db = SessionLocal()
+    try:
+        logs = db.query(HabitLog).filter(
+            HabitLog.habit_id == HABIT_ID
+        ).all()
+
+        completed_dates = {
+            log.completed_date for log in logs
+        }
+
+        for offset in range(6, -1, -1):
+            current_date = today - timedelta(days=offset)
+            days.append((
+                weekdays[current_date.weekday()],
+                current_date in completed_dates
+            ))
+    finally:
+        db.close()
+
+    history_list = ft.Column(spacing=12)
 
     def update_history():
         history_list.controls.clear()
@@ -125,22 +177,22 @@ def main(page: ft.Page):
 
             history_list.controls.append(
                 ft.Row(
-                    controls = [
+                    controls=[
                         ft.Text(
                             day,
-                            size = theme.TEXT_SIZE,
-                            color = theme.TEXT
+                            size=theme.TEXT_SIZE,
+                            color=theme.TEXT
                         ),
-                        ft.Container(expand = True),
+                        ft.Container(expand=True),
                         ft.Text(
                             status,
-                            size = theme.SMALL_TEXT_SIZE,
-                            color = theme.TEXT_SECONDARY
+                            size=theme.SMALL_TEXT_SIZE,
+                            color=theme.TEXT_SECONDARY
                         ),
                         ft.Icon(
-                            icon = icon,
-                            color = icon_color,
-                            size = 20
+                            icon=icon,
+                            color=icon_color,
+                            size=20
                         )
                     ],
                     vertical_alignment=ft.CrossAxisAlignment.CENTER
@@ -150,49 +202,62 @@ def main(page: ft.Page):
     update_history()
 
     message = ft.Text(
-        size = theme.TEXT_SIZE,
-        text_align = ft.TextAlign.CENTER
+        size=theme.TEXT_SIZE,
+        text_align=ft.TextAlign.CENTER
     )
 
     def mark_completed(e):
-        if not days[-1][1]:
+        db = SessionLocal()
+        try:
+            mark_habit_completed(db, HABIT_ID, USER_ID)
+
             days[-1] = (days[-1][0], True)
-            streak_value.value = f"🔥 {streak + 1} дней"
+
+            new_streak = calculate_streak(db, HABIT_ID)
+            streak_value.value = f"🔥 {new_streak} дней"
+
             message.value = "Привычка выполнена!"
             message.color = theme.SUCCESS
+
             update_history()
-        else:
-            message.value = "Привычка уже выполнена!"
-            message.color = theme.TEXT_SECONDARY
+
+        except Exception as error:
+            db.rollback()
+            message.value = "Не удалось отметить выполнение"
+            message.color = theme.DANGER
+            print("Ошибка:", error)
+        finally:
+            db.close()
+
         page.update()
 
     complete_button = ft.Button(
-        content = "Отметить выполнение",
-        height = theme.BUTTON_HEIGHT,
-        bgcolor = theme.PRIMARY,
-        color = theme.BACKGROUND,
-        on_click = mark_completed
+        content="Отметить выполнение",
+        height=theme.BUTTON_HEIGHT,
+        bgcolor=theme.PRIMARY,
+        color=theme.BACKGROUND,
+        on_click=mark_completed
     )
 
     content = ft.Column(
-        controls = [
+        controls=[
             header,
-            ft.Container(height = 20),
+            ft.Container(height=20),
             info_card,
-            ft.Container(height = 25),
+            ft.Container(height=25),
             history_title,
             history_list,
-            ft.Container(height = 20),
+            ft.Container(height=20),
             complete_button,
             message
         ],
-        spacing = 15,
-        horizontal_alignment = ft.CrossAxisAlignment.STRETCH
+        spacing=15,
+        horizontal_alignment=ft.CrossAxisAlignment.STRETCH
     )
 
     content_container = ft.Container(
-        content = content,
-        width = get_content_width()
+        content=content,
+        width=get_content_width()
     )
 
     def resize_page(e):
@@ -201,7 +266,6 @@ def main(page: ft.Page):
         page.update()
 
     page.on_resize = resize_page
-
     page.add(content_container)
 
 ft.run(main)
