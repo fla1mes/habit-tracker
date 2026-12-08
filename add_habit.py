@@ -1,6 +1,11 @@
 import flet as ft
 import theme
 
+from database.session import SessionLocal
+from services.habit_service import create_habit
+
+USER_ID = 1  # Временно, до подключения авторизации
+
 def build_add_habit_view(page: ft.Page, on_back):
 
     page.scroll = ft.ScrollMode.AUTO
@@ -10,7 +15,6 @@ def build_add_habit_view(page: ft.Page, on_back):
             return min(page.width - 40, 400)
         return 400
 
-    # Заголовок
     back_button = ft.IconButton(
         icon=ft.Icons.ARROW_BACK,
         icon_color=theme.TEXT,
@@ -34,7 +38,6 @@ def build_add_habit_view(page: ft.Page, on_back):
         vertical_alignment=ft.CrossAxisAlignment.CENTER
     )
 
-    # Название
     name_field = ft.TextField(
         hint_text="Например: Пить воду",
         expand=True,
@@ -58,7 +61,6 @@ def build_add_habit_view(page: ft.Page, on_back):
         spacing=8
     )
 
-    # Периодичность
     period_field = ft.Dropdown(
         value="daily",
         expand=True,
@@ -87,7 +89,6 @@ def build_add_habit_view(page: ft.Page, on_back):
         spacing=8
     )
 
-    # Дни недели
     days = [
         ("Пн", "Понедельник"),
         ("Вт", "Вторник"),
@@ -105,25 +106,14 @@ def build_add_habit_view(page: ft.Page, on_back):
 
     weekly_block = ft.Column(
         controls=[
-            ft.Text(
-                "Дни выполнения",
-                size=theme.TEXT_SIZE,
-                color=theme.TEXT
-            ),
-            ft.Row(
-                controls=day_checkboxes[:4],
-                spacing=8
-            ),
-            ft.Row(
-                controls=day_checkboxes[4:],
-                spacing=8
-            )
+            ft.Text("Дни выполнения", size=theme.TEXT_SIZE, color=theme.TEXT),
+            ft.Row(controls=day_checkboxes[:4], spacing=8),
+            ft.Row(controls=day_checkboxes[4:], spacing=8)
         ],
         spacing=5,
         visible=False
     )
 
-    # Число месяца
     month_day_field = ft.Dropdown(
         hint_text="Выберите число",
         expand=True,
@@ -145,11 +135,7 @@ def build_add_habit_view(page: ft.Page, on_back):
 
     monthly_block = ft.Column(
         controls=[
-            ft.Text(
-                "Число месяца",
-                size=theme.TEXT_SIZE,
-                color=theme.TEXT
-            ),
+            ft.Text("Число месяца", size=theme.TEXT_SIZE, color=theme.TEXT),
             month_day_field
         ],
         spacing=8,
@@ -161,7 +147,6 @@ def build_add_habit_view(page: ft.Page, on_back):
         text_align=ft.TextAlign.CENTER
     )
 
-    # Изменение периодичности
     def change_period(e):
         weekly_block.visible = period_field.value == "weekly"
         monthly_block.visible = period_field.value == "monthly"
@@ -170,7 +155,6 @@ def build_add_habit_view(page: ft.Page, on_back):
 
     period_field.on_select = change_period
 
-    # Сохранение
     def save_habit(e):
         name = (name_field.value or "").strip()
         period = period_field.value
@@ -190,29 +174,37 @@ def build_add_habit_view(page: ft.Page, on_back):
             message.color = theme.DANGER
 
         else:
-            message.value = "Привычка сохранена!"
-            message.color = theme.SUCCESS
+            frequency_values = {
+                "daily": 1,
+                "weekly": 7,
+                "monthly": 30
+            }
 
-            selected_days = []
+            db = SessionLocal()
 
-            if period == "weekly":
-                selected_days = [
-                    full_name
-                    for checkbox, (short_name, full_name)
-                    in zip(day_checkboxes, days)
-                    if checkbox.value
-                ]
+            try:
+                create_habit(
+                    db=db,
+                    user_id=USER_ID,
+                    title=name,
+                    frequency_days=frequency_values[period]
+                )
 
-            month_day = (
-                int(month_day_field.value)
-                if period == "monthly"
-                else None
-            )
+                message.value = (
+                    "Привычка сохранена! "
+                    "Настройки дней пока не сохраняются в БД."
+                )
+                message.color = theme.SUCCESS
+                name_field.value = ""
 
-            print("Название:", name)
-            print("Периодичность:", period)
-            print("Дни недели:", selected_days)
-            print("Число месяца:", month_day)
+            except Exception as error:
+                db.rollback()
+                message.value = "Не удалось сохранить привычку."
+                message.color = theme.DANGER
+                print("Ошибка сохранения привычки:", error)
+
+            finally:
+                db.close()
 
         page.update()
 
@@ -225,7 +217,6 @@ def build_add_habit_view(page: ft.Page, on_back):
         on_click=save_habit
     )
 
-    # Содержимое окна
     content = ft.Column(
         controls=[
             header,
@@ -247,7 +238,6 @@ def build_add_habit_view(page: ft.Page, on_back):
         width=get_content_width()
     )
 
-    # Центрирование содержимого
     screen_container = ft.Container(
         content=content_container,
         expand=True,
