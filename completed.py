@@ -1,6 +1,11 @@
 import flet as ft
 import theme
-from datetime import datetime
+from datetime import datetime, date
+from database.session import SessionLocal
+from database.models import HabitLog
+from services.habit_service import get_user_habits, calculate_streak
+
+USER_ID = 1  # Временно, до подключения авторизации
 
 def main(page: ft.Page):
     page.title = "Выполненные привычки"
@@ -9,16 +14,10 @@ def main(page: ft.Page):
     page.scroll = ft.ScrollMode.AUTO
 
     username = "Имя"
-
-    habits = [
-        {"name": "Зарядка", "days": 7},
-        {"name": "Читать 20 мин", "days": 7},
-    ]
-
+    habits = []
     habits_hidden = False
     active_tab = "Выполненные"
 
-    # Формирование сегодняшней даты
     months = [
         "января", "февраля", "марта", "апреля",
         "мая", "июня", "июля", "августа",
@@ -28,7 +27,6 @@ def main(page: ft.Page):
     today = datetime.now()
     date_text = f"{today.day} {months[today.month - 1]}"
 
-    # Приветствие и дата
     greeting = ft.Column(
         controls=[
             ft.Text(
@@ -58,16 +56,36 @@ def main(page: ft.Page):
             )
         ],
         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-        vertical_alignment = ft.CrossAxisAlignment.CENTER
+        vertical_alignment=ft.CrossAxisAlignment.CENTER
     )
 
-    # Список привычек
     habit_list = ft.Column(
         spacing=10,
-        horizontal_alignment = ft.CrossAxisAlignment.STRETCH
+        horizontal_alignment=ft.CrossAxisAlignment.STRETCH
     )
 
-    # Создание карточки
+    def load_completed_habits():
+        db = SessionLocal()
+        try:
+            all_habits = get_user_habits(db, USER_ID)
+
+            completed = []
+            for habit in all_habits:
+                log = db.query(HabitLog).filter(
+                    HabitLog.habit_id == habit.id,
+                    HabitLog.completed_date == date.today()
+                ).first()
+
+                if log:
+                    completed.append({
+                        "name": habit.title,
+                        "days": calculate_streak(db, habit.id)
+                    })
+
+            return completed
+        finally:
+            db.close()
+
     def create_habit_card(habit):
         return ft.Container(
             content=ft.Row(
@@ -96,20 +114,27 @@ def main(page: ft.Page):
             border=ft.Border.all(1, theme.BORDER),
             border_radius=theme.INPUT_RADIUS,
             padding=12,
-            width = None
+            width=None
         )
 
-    # Обновление привычек
     def update_habits():
         habit_list.controls.clear()
 
         if not habits_hidden:
-            for habit in habits:
+            if habits:
+                for habit in habits:
+                    habit_list.controls.append(
+                        create_habit_card(habit)
+                    )
+            else:
                 habit_list.controls.append(
-                    create_habit_card(habit)
+                    ft.Text(
+                        "Пока нет выполненных привычек",
+                        size=theme.TEXT_SIZE,
+                        color=theme.TEXT_SECONDARY
+                    )
                 )
 
-    # Кнопка скрытия выполненных
     hide_text = ft.Text(
         "Скрыть выполненные",
         size=theme.SUBTITLE_SIZE,
@@ -147,17 +172,15 @@ def main(page: ft.Page):
         on_click=toggle_hidden
     )
 
-    # Область содержимого
     content = ft.Column(
         controls=[
             hide_button,
             habit_list
         ],
         spacing=10,
-        horizontal_alignment = ft.CrossAxisAlignment.STRETCH
+        horizontal_alignment=ft.CrossAxisAlignment.STRETCH
     )
 
-    # Создание вкладок
     tab_buttons = {}
 
     def create_tab(name):
@@ -167,7 +190,7 @@ def main(page: ft.Page):
                 size=theme.SUBTITLE_SIZE,
                 color=theme.TEXT_SECONDARY,
                 font_family=theme.FONT,
-                text_align = ft.TextAlign.CENTER
+                text_align=ft.TextAlign.CENTER
             ),
             bgcolor=theme.INPUT_BG,
             border_radius=theme.BUTTON_RADIUS,
@@ -179,7 +202,7 @@ def main(page: ft.Page):
         tab_buttons[name] = tab
 
         def select_tab(e):
-            nonlocal active_tab, habits_hidden
+            nonlocal active_tab
 
             active_tab = name
 
@@ -196,7 +219,6 @@ def main(page: ft.Page):
                     else theme.TEXT_SECONDARY
                 )
 
-            # Кнопка скрытия только во вкладке выполненных
             hide_button.visible = active_tab == "Выполненные"
 
             if active_tab == "Выполненные":
@@ -214,7 +236,6 @@ def main(page: ft.Page):
             page.update()
 
         tab.on_click = select_tab
-
         return tab
 
     tabs = ft.Row(
@@ -226,21 +247,18 @@ def main(page: ft.Page):
         spacing=8
     )
 
-    # Начальное выделение вкладки
     tab_buttons["Выполненные"].bgcolor = theme.PRIMARY
     tab_buttons["Выполненные"].content.color = "#FFFFFF"
 
-    # Кнопка добавления
     add_button = ft.FloatingActionButton(
         icon=ft.Icons.ADD,
         bgcolor=theme.PRIMARY,
         foreground_color="#FFFFFF",
-        shape = ft.CircleBorder(),
-        width = 48,
-        height = 48
+        shape=ft.CircleBorder(),
+        width=48,
+        height=48
     )
 
-    # Сборка экрана
     page.add(
         ft.Column(
             controls=[
@@ -252,12 +270,13 @@ def main(page: ft.Page):
             ],
             spacing=5,
             expand=True,
-            horizontal_alignment = ft.CrossAxisAlignment.STRETCH
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH
         )
     )
 
     page.floating_action_button = add_button
 
+    habits = load_completed_habits()
     hide_button.visible = True
     update_habits()
     page.update()
