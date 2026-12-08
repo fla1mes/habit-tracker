@@ -2,9 +2,8 @@ import flet as ft
 import theme
 
 from database.session import SessionLocal
+from database.models import User
 from services.habit_service import create_habit
-
-USER_ID = 1  # Временно, до подключения авторизации
 
 def build_add_habit_view(page: ft.Page, on_back):
 
@@ -153,6 +152,7 @@ def build_add_habit_view(page: ft.Page, on_back):
         message.value = ""
         page.update()
 
+
     period_field.on_select = change_period
 
     def save_habit(e):
@@ -183,19 +183,26 @@ def build_add_habit_view(page: ft.Page, on_back):
             db = SessionLocal()
 
             try:
+                user = db.query(User).filter(
+                    User.username == page.user_name
+                ).first()
+
+                if user is None:
+                    raise ValueError("Пользователь не найден")
+
                 create_habit(
                     db=db,
-                    user_id=USER_ID,
+                    user_id=user.id,
                     title=name,
                     frequency_days=frequency_values[period]
                 )
 
-                message.value = (
-                    "Привычка сохранена! "
-                    "Настройки дней пока не сохраняются в БД."
-                )
+                message.value = "Привычка сохранена!"
                 message.color = theme.SUCCESS
-                name_field.value = ""
+                page.update()
+
+                on_back()
+                return
 
             except Exception as error:
                 db.rollback()

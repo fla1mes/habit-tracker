@@ -3,10 +3,8 @@ import theme
 
 from datetime import datetime, date
 from database.session import SessionLocal
-from database.models import HabitLog
+from database.models import User, HabitLog
 from services.habit_service import get_user_habits, calculate_streak
-
-USER_ID = 1  # Временно, до подключения авторизации
 
 def build_completed_view(page: ft.Page, user_name: str, on_tab_change):
 
@@ -63,11 +61,21 @@ def build_completed_view(page: ft.Page, user_name: str, on_tab_change):
         db = SessionLocal()
 
         try:
-            all_habits = get_user_habits(db, USER_ID)
+            user = db.query(User).filter(
+                User.username == user_name
+            ).first()
+
+            if user is None:
+                return []
+
+            all_habits = get_user_habits(db, user.id)
 
             completed = []
 
             for habit in all_habits:
+                if habit.is_archived:
+                    continue
+
                 log = db.query(HabitLog).filter(
                     HabitLog.habit_id == habit.id,
                     HabitLog.completed_date == date.today()
@@ -147,8 +155,6 @@ def build_completed_view(page: ft.Page, user_name: str, on_tab_change):
 
     def toggle_hidden(e):
         nonlocal habits_hidden
-
-
         habits_hidden = not habits_hidden
 
         if habits_hidden:

@@ -3,15 +3,12 @@ import theme
 
 from datetime import date, timedelta
 from database.session import SessionLocal
-from database.models import HabitLog
+from database.models import User, HabitLog
 from services.habit_service import (
     get_habit_by_id,
     calculate_streak,
     mark_habit_completed
 )
-
-USER_ID = 1  # Временно, до подключения авторизации
-HABIT_ID = 1  # Временно, позже будет передаваться выбранная привычка
 
 def build_habit_details_view(page: ft.Page, habit, on_back, on_edit):
     page.bgcolor = theme.BACKGROUND
@@ -24,27 +21,46 @@ def build_habit_details_view(page: ft.Page, habit, on_back, on_edit):
             return min(page.width - 40, 400)
         return 400
 
+    user_name = page.user_name
+    habit_id = habit.get("id") if isinstance(habit, dict) else getattr(habit, "id", None)
+
     period_names = {
         1: "Ежедневно",
         7: "Еженедельно",
         30: "Ежемесячно"
     }
 
+    user_id = None
+    habit_name = "Привычка не найдена"
+    habit_period = "—"
+    streak = 0
+
     db = SessionLocal()
 
     try:
-        db_habit = get_habit_by_id(db, HABIT_ID, USER_ID)
+        user = db.query(User).filter(User.username == user_name).first()
+
+        if user is None:
+            raise ValueError("Пользователь не найден")
+
+        if habit_id is None:
+            raise ValueError("Не передан ID привычки")
+
+        user_id = user.id
+        db_habit = get_habit_by_id(db, habit_id, user_id)
+
         habit_name = db_habit.title
         habit_period = period_names.get(
             db_habit.frequency_days, "Ежедневно"
         )
-        streak = calculate_streak(db, HABIT_ID)
+        streak = calculate_streak(db, habit_id)
 
     except Exception as error:
         print("Ошибка загрузки привычки:", error)
-        habit_name = habit.get("name", "Привычка не найдена")
-        habit_period = habit.get("period", "—")
-        streak = habit.get("streak", 0)
+        if isinstance(habit, dict):
+            habit_name = habit.get("name", habit_name)
+            habit_period = habit.get("period", habit_period)
+            streak = habit.get("streak", 0)
 
     finally:
         db.close()
@@ -146,11 +162,14 @@ def build_habit_details_view(page: ft.Page, habit, on_back, on_edit):
     def load_history():
         days.clear()
 
+        if user_id is None or habit_id is None:
+            return
+
         db = SessionLocal()
 
         try:
             logs = db.query(HabitLog).filter(
-                HabitLog.habit_id == HABIT_ID
+                HabitLog.habit_id == habit_id
             ).all()
 
             completed_dates = {
@@ -217,12 +236,18 @@ def build_habit_details_view(page: ft.Page, habit, on_back, on_edit):
     )
 
     def mark_completed(e):
+        if user_id is None or habit_id is None:
+            message.value = "Не удалось определить привычку или пользователя"
+            message.color = theme.DANGER
+            page.update()
+            return
+
         db = SessionLocal()
 
         try:
-            mark_habit_completed(db, HABIT_ID, USER_ID)
+            mark_habit_completed(db, habit_id, user_id)
 
-            new_streak = calculate_streak(db, HABIT_ID)
+            new_streak = calculate_streak(db, habit_id)
             streak_value.value = f"🔥 {new_streak} дней"
 
             message.value = "Привычка выполнена!"

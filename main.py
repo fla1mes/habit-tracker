@@ -1,6 +1,10 @@
 import flet as ft
 import theme
 
+from database.session import SessionLocal
+from database.models import User
+from services.habit_service import get_user_habits
+
 from login import build_login_view
 from registration import main as build_registration_view
 from main_view import build_main_view
@@ -16,14 +20,30 @@ def main(page: ft.Page):
     page.bgcolor = theme.BACKGROUND
     page.padding = 0
 
-    # Временные данные привычек
-    habits = [
-        {"name": "Пить воду", "streak": 5, "period": "Ежедневно"},
-        {"name": "Зарядка", "streak": 12, "period": "Ежедневно"},
-        {"name": "Читать 20 мин", "streak": 3, "period": "Ежедневно"}
-    ]
+    def load_active_habits():
+        db = SessionLocal()
+        try:
+            user = db.query(User).filter(
+                User.username == page.user_name
+            ).first()
 
-    archived_habits = []
+            if user is None:
+                return []
+
+            habits_db = get_user_habits(db, user.id)
+
+            return [
+                {
+                    "id": habit.id,
+                    "name": habit.title,
+                    "streak": 0,
+                    "period": habit.frequency_days
+                }
+                for habit in habits_db
+                if not habit.is_archived
+            ]
+        finally:
+            db.close()
 
     def show_login():
         page.clean()
@@ -49,6 +69,8 @@ def main(page: ft.Page):
 
     def show_active():
         page.clean()
+        habits = load_active_habits()
+
         page.add(
             build_main_view(
                 page=page,
@@ -116,7 +138,6 @@ def main(page: ft.Page):
         )
         page.update()
 
-    # Просмотр привычки
     def show_habit_details(habit):
         page.clean()
         page.add(
@@ -129,7 +150,6 @@ def main(page: ft.Page):
         )
         page.update()
 
-    # Редактирование привычки
     def show_edit_habit(habit):
         page.clean()
         page.add(
@@ -144,25 +164,13 @@ def main(page: ft.Page):
         )
         page.update()
 
-    # Сохранение изменений
     def save_habit_changes(habit):
-        show_habit_details(habit)
-
-    # Перемещение в архив
-    def archive_habit(habit):
-        if habit in habits:
-            habits.remove(habit)
-            archived_habits.append(habit)
-
         show_active()
 
-    # Удаление привычки
-
+    def archive_habit(habit):
+        show_archive()
 
     def delete_habit(habit):
-        if habit in habits:
-            habits.remove(habit)
-
         show_active()
 
     show_login()

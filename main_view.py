@@ -1,6 +1,10 @@
 import flet as ft
 import theme
-from datetime import datetime
+
+from datetime import datetime, date
+from database.session import SessionLocal
+from database.models import User, HabitLog
+from services.habit_service import mark_habit_completed, unmark_habit_completed
 
 def build_main_view(
     page: ft.Page,
@@ -11,13 +15,6 @@ def build_main_view(
     on_tab_change,
     on_habit_click
 ):
-    """
-    Главный экран (вкладка «Активные»).
-
-    habits - общий список привычек из main.py.
-    """
-
-    # Дата
     months = [
         "января", "февраля", "марта", "апреля",
         "мая", "июня", "июля", "августа",
@@ -27,7 +24,6 @@ def build_main_view(
     today = datetime.now()
     date_text = f"{today.day} {months[today.month - 1]}"
 
-    # Шапка
     greeting = ft.Column(
         controls=[
             ft.Text(
@@ -60,21 +56,66 @@ def build_main_view(
         alignment=ft.MainAxisAlignment.SPACE_BETWEEN
     )
 
-    # Список привычек
     habit_list = ft.Column(spacing=10)
 
+    def is_habit_completed(habit_id):
+        db = SessionLocal()
+        try:
+            log = db.query(HabitLog).filter(
+                HabitLog.habit_id == habit_id,
+                HabitLog.completed_date == date.today()
+            ).first()
+            return log is not None
+        finally:
+            db.close()
+
+    def toggle_habit(habit, e):
+        db = SessionLocal()
+
+        try:
+            user = db.query(User).filter(
+                User.username == user_name
+            ).first()
+
+            if user is None:
+                raise ValueError("Пользователь не найден")
+
+            habit_id = habit["id"]
+
+            if e.control.value:
+                mark_habit_completed(
+                    db,
+                    habit_id,
+                    user.id
+                )
+            else:
+                unmark_habit_completed(
+                    db,
+                    habit_id,
+                    user.id
+                )
+
+        except Exception as error:
+            e.control.value = not e.control.value
+            print(f"Ошибка сохранения выполнения: {error}")
+
+        finally:
+            db.close()
+
+        page.update()
+
     def create_habit_card(habit):
+        completed = is_habit_completed(habit["id"])
+
         checkbox = ft.Checkbox(
-            value=False,
+            value=completed,
             check_color=theme.SUCCESS,
             fill_color=ft.Colors.TRANSPARENT,
             border_side=ft.BorderSide(
                 1,
                 theme.TEXT_SECONDARY
             ),
-            on_change=lambda e: print(
-                f"Привычка '{habit['name']}' отмечена."
-            )
+            on_change=lambda e: toggle_habit(habit, e)
         )
 
         card = ft.Container(
@@ -101,7 +142,9 @@ def build_main_view(
                                 color=theme.TEXT_SECONDARY,
                                 weight=ft.FontWeight.BOLD,
                                 font_family=theme.FONT
-                            )
+
+
+)
                         ],
                         spacing=2
                     )
@@ -124,7 +167,6 @@ def build_main_view(
             create_habit_card(habit)
         )
 
-    # Вкладки
     def create_tab(name, is_active=False):
         return ft.Container(
             content=ft.Text(
@@ -158,7 +200,6 @@ def build_main_view(
         spacing=8
     )
 
-    # Кнопка добавления
     add_habit_button = ft.Button(
         content="Добавить привычку",
         width=theme.BUTTON_WIDTH,
