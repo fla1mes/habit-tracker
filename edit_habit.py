@@ -1,6 +1,17 @@
 import flet as ft
 import theme
 
+from database.session import SessionLocal
+from services.habit_service import (
+    get_habit_by_id,
+    update_habit_title,
+    archive_habit as archive_habit_service,
+    delete_habit as delete_habit_service
+)
+
+USER_ID = 1  # Временно, до подключения авторизации
+HABIT_ID = 1  # Временно, позже будет передаваться выбранная привычка
+
 def build_edit_habit_view(
     page: ft.Page,
     habit,
@@ -19,16 +30,36 @@ def build_edit_habit_view(
             return min(page.width - 40, 400)
         return 400
 
-    periods = {
-        "Ежедневно": "daily",
-        "Еженедельно": "weekly",
-        "Ежемесячно": "monthly"
+    db = SessionLocal()
+
+    try:
+        db_habit = get_habit_by_id(db, HABIT_ID, USER_ID)
+        initial_name = db_habit.title
+        initial_period = db_habit.frequency_days
+    except Exception as error:
+        initial_name = habit.get("name", "") if isinstance(habit, dict) else ""
+        initial_period = 1
+        print("Ошибка загрузки привычки:", error)
+    finally:
+        db.close()
+
+    period_values = {
+        "daily": 1,
+        "weekly": 7,
+        "monthly": 30
     }
 
-    current_period = habit.get("period", "Ежедневно")
+    period_names = {
+        1: "daily",
+        7: "weekly",
+        30: "monthly"
+    }
 
-    if current_period not in periods:
-        current_period = "Ежедневно"
+    period_labels = {
+        "daily": "Ежедневно",
+        "weekly": "Еженедельно",
+        "monthly": "Ежемесячно"
+    }
 
     back_button = ft.IconButton(
         icon=ft.Icons.ARROW_BACK,
@@ -55,7 +86,7 @@ def build_edit_habit_view(
     )
 
     name_field = ft.TextField(
-        value=habit.get("name", ""),
+        value=initial_name,
         width=theme.INPUT_WIDTH,
         height=theme.INPUT_HEIGHT,
         bgcolor=theme.INPUT_BG,
@@ -71,7 +102,7 @@ def build_edit_habit_view(
     )
 
     period_field = ft.Dropdown(
-        value=periods[current_period],
+        value=period_names.get(initial_period, "daily"),
         width=theme.INPUT_WIDTH,
         height=theme.INPUT_HEIGHT,
         bgcolor=theme.INPUT_BG,
@@ -126,35 +157,57 @@ def build_edit_habit_view(
     def save_habit(e):
         name = name_field.value.strip() if name_field.value else ""
         period = period_field.value
-
         if not name:
             message.value = "Введите название привычки"
             message.color = theme.DANGER
             page.update()
             return
-
         if not period:
             message.value = "Выберите периодичность"
             message.color = theme.DANGER
             page.update()
             return
 
-        period_names = {
-            "daily": "Ежедневно",
-            "weekly": "Еженедельно",
-            "monthly": "Ежемесячно"
-        }
+        db = SessionLocal()
 
-        habit["name"] = name
-        habit["period"] = period_names[period]
-
-        on_save(habit)
+        try:
+            update_habit_title(db, HABIT_ID, USER_ID, name)
+            db_habit = get_habit_by_id(db, HABIT_ID, USER_ID)
+            db_habit.frequency_days = period_values[period]
+            db.commit()
+            habit["name"] = name
+            habit["period"] = period_labels[period]
+            message.value = "Изменения сохранены!"
+            message.color = theme.SUCCESS
+            on_save(habit)
+        except Exception as error:
+            db.rollback()
+            message.value = "Не удалось сохранить изменения"
+            message.color = theme.DANGER
+            print("Ошибка сохранения:", error)
+        finally:
+            db.close()
+        page.update()
 
     def archive_habit(e):
         def confirm_archive(e):
-            page.pop_dialog()
-            on_archive(habit)
+            db = SessionLocal()
+            try:
+                archive_habit_service(db, HABIT_ID, USER_ID)
+                page.pop_dialog()
+                on_archive(habit)
+            except Exception as error:
+                db.rollback()
+                message.value = "Не удалось переместить привычку"
+                message.color = theme.DANGER
+                print("Ошибка архивирования:", error)
+                page.pop_dialog()
+                page.update()
 
+            finally:
+                db.close()
+        def cancel_archive(e):
+            page.pop_dialog()
         page.show_dialog(
             ft.AlertDialog(
                 modal=True,
@@ -165,7 +218,7 @@ def build_edit_habit_view(
                 actions=[
                     ft.TextButton(
                         "Отмена",
-                        on_click=lambda e: page.pop_dialog()
+                        on_click=cancel_archive
                     ),
                     ft.TextButton(
                         "Переместить",
@@ -174,88 +227,92 @@ def build_edit_habit_view(
                 ]
             )
         )
-
-        def delete_habit(e):
-            def confirm_delete(e):
+    def delete_habit(e):
+        def confirm_delete(e):
+            db = SessionLocal()
+            try:
+                delete_habit_service(db, HABIT_ID, USER_ID)
                 page.pop_dialog()
                 on_delete(habit)
-
-            page.show_dialog(
-                ft.AlertDialog(
-                    modal=True,
-                    title=ft.Text("Удалить привычку?"),
-                    content=ft.Text(
-                        "Это действие нельзя будет отменить."
+            except Exception as error:
+                db.rollback()
+                message.value = "Не удалось удалить привычку"
+                message.color = theme.DANGER
+                print("Ошибка удаления:", error)
+                page.pop_dialog()
+                page.update()
+            finally:
+                db.close()
+        def cancel_delete(e):
+            page.pop_dialog()
+        page.show_dialog(
+            ft.AlertDialog(
+                modal=True,
+                title=ft.Text("Удалить привычку?"),
+                content=ft.Text(
+                    "Это действие нельзя будет отменить."
+                ),
+                actions=[
+                    ft.TextButton(
+                        "Отмена",
+                        on_click=cancel_delete
                     ),
-                    actions=[
-                        ft.TextButton(
-                            "Отмена",
-                            on_click=lambda e: page.pop_dialog()
-                        ),
-                        ft.TextButton(
-                            "Удалить",
-                            on_click=confirm_delete
-                        )
-                    ]
-                )
+                    ft.TextButton(
+                        "Удалить",
+                        on_click=confirm_delete
+                    )
+                ]
             )
-
-        save_button = ft.Button(
-            content="Сохранить изменения",
-            width=theme.BUTTON_WIDTH,
-            height=theme.BUTTON_HEIGHT,
-            bgcolor=theme.PRIMARY,
-            color=theme.BACKGROUND,
-            on_click=save_habit
         )
+    save_button = ft.Button(
+        content="Сохранить изменения",
+        width=theme.BUTTON_WIDTH,
+        height=theme.BUTTON_HEIGHT,
+        bgcolor=theme.PRIMARY,
+        color=theme.BACKGROUND,
+        on_click=save_habit
+    )
 
-        archive_button = ft.Button(
-            content="В архив",
-            width=theme.BUTTON_WIDTH,
-            height=theme.BUTTON_HEIGHT,
-            bgcolor=theme.INPUT_BG,
-            color=theme.TEXT,
-            on_click=archive_habit
-        )
+    archive_button = ft.Button(
+        content="В архив",
+        width=theme.BUTTON_WIDTH,
+        height = theme.BUTTON_HEIGHT,
+        bgcolor=theme.INPUT_BG,
+        color=theme.TEXT,
+        on_click=archive_habit
+    )
+    delete_button = ft.Button(
+        content="Удалить привычку",
+        width=theme.BUTTON_WIDTH,
+        height=theme.BUTTON_HEIGHT,
+        bgcolor=theme.DANGER_BG,
+        color=theme.DANGER,
+        on_click=delete_habit
+    )
 
-        delete_button = ft.Button(
-            content="Удалить привычку",
-            width=theme.BUTTON_WIDTH,
-            height=theme.BUTTON_HEIGHT,
-            bgcolor=theme.DANGER_BG,
-            color=theme.DANGER,
-            on_click=delete_habit
-        )
+    content = ft.Column(
+        controls=[
+            header,
+            ft.Container(height=20),
+            name_block,
+            ft.Container(height=12),
+            period_block,
+            ft.Container(height=10),
+            message,
+            ft.Container(height=15),
+            save_button,
+            ft.Container(height=10),
+            archive_button,
+            ft.Container(height=10),
+            delete_button
+        ],
 
-        content = ft.Column(
-            controls=[
-                header,
-                ft.Container(height=20),
-                name_block,
-                ft.Container(height=12),
-                period_block,
-                ft.Container(height=10),
-                message,
-                ft.Container(height=15),
-                save_button,
-                ft.Container(height=10),
-                archive_button,
-                ft.Container(height=10),
-                delete_button
-            ],
-            spacing=5,
-            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-            expand=True
-        )
-
-        return ft.Container(
-            content=content,
-            width=get_content_width(),
-            bgcolor=theme.BACKGROUND
-        )
-
-
-
-
-
-
+        spacing=5,
+        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        expand=True
+    )
+    return ft.Container(
+        content=content,
+        width=get_content_width(),
+        bgcolor=theme.BACKGROUND
+    )
