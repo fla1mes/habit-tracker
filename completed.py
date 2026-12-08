@@ -1,13 +1,16 @@
 import flet as ft
 import theme
-from datetime import datetime
+
+from datetime import datetime, date
+from database.session import SessionLocal
+from database.models import HabitLog
+from services.habit_service import get_user_habits, calculate_streak
+
+USER_ID = 1  # Временно, до подключения авторизации
 
 def build_completed_view(page: ft.Page, user_name: str, on_tab_change):
-    habits = [
-        {"name": "Зарядка", "days": 7},
-        {"name": "Читать 20 мин", "days": 7},
-    ]
 
+    habits = []
     habits_hidden = False
 
     months = [
@@ -56,6 +59,31 @@ def build_completed_view(page: ft.Page, user_name: str, on_tab_change):
         horizontal_alignment=ft.CrossAxisAlignment.STRETCH
     )
 
+    def load_completed_habits():
+        db = SessionLocal()
+
+        try:
+            all_habits = get_user_habits(db, USER_ID)
+
+            completed = []
+
+            for habit in all_habits:
+                log = db.query(HabitLog).filter(
+                    HabitLog.habit_id == habit.id,
+                    HabitLog.completed_date == date.today()
+                ).first()
+
+                if log:
+                    completed.append({
+                        "name": habit.title,
+                        "days": calculate_streak(db, habit.id)
+                    })
+
+            return completed
+
+        finally:
+            db.close()
+
     def create_habit_card(habit):
         return ft.Container(
             content=ft.Row(
@@ -90,9 +118,18 @@ def build_completed_view(page: ft.Page, user_name: str, on_tab_change):
         habit_list.controls.clear()
 
         if not habits_hidden:
-            for habit in habits:
+            if habits:
+                for habit in habits:
+                    habit_list.controls.append(
+                        create_habit_card(habit)
+                    )
+            else:
                 habit_list.controls.append(
-                    create_habit_card(habit)
+                    ft.Text(
+                        "Пока нет выполненных привычек",
+                        size=theme.TEXT_SIZE,
+                        color=theme.TEXT_SECONDARY
+                    )
                 )
 
     hide_text = ft.Text(
@@ -110,6 +147,7 @@ def build_completed_view(page: ft.Page, user_name: str, on_tab_change):
 
     def toggle_hidden(e):
         nonlocal habits_hidden
+
 
         habits_hidden = not habits_hidden
 
@@ -145,9 +183,7 @@ def build_completed_view(page: ft.Page, user_name: str, on_tab_change):
             ),
             bgcolor=theme.PRIMARY if is_active else theme.INPUT_BG,
             border_radius=theme.BUTTON_RADIUS,
-
-
-padding=10,
+            padding=10,
             alignment=ft.Alignment.CENTER,
             expand=True,
             on_click=lambda e: on_tab_change(name)
@@ -162,6 +198,7 @@ padding=10,
         spacing=8
     )
 
+    habits = load_completed_habits()
     update_habits()
 
     return ft.Container(
