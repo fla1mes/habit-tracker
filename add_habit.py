@@ -1,12 +1,19 @@
 import flet as ft
 import theme
 
+from database.session import SessionLocal
+from services.habit_service import create_habit
+
 def main(page: ft.Page):
     page.title = "Новая привычка"
     page.bgcolor = theme.BACKGROUND
     page.padding = 20
     page.scroll = ft.ScrollMode.AUTO
     page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
+
+    # Временно используем ID существующего пользователя.
+    # Позже подключим ID пользователя после авторизации.
+    USER_ID = 1
 
     def get_content_width():
         if page.width:
@@ -71,74 +78,6 @@ def main(page: ft.Page):
         ]
     )
 
-    days = [
-        ("Пн", "Понедельник"),
-        ("Вт", "Вторник"),
-        ("Ср", "Среда"),
-        ("Чт", "Четверг"),
-        ("Пт", "Пятница"),
-        ("Сб", "Суббота"),
-        ("Вс", "Воскресенье")
-    ]
-
-    day_checkboxes = [
-        ft.Checkbox(
-            label=short_name,
-            value=False
-        )
-        for short_name, full_name in days
-    ]
-
-    weekly_block = ft.Column(
-        controls=[
-            ft.Text(
-                "Дни выполнения",
-                size=theme.TEXT_SIZE,
-                color=theme.TEXT
-            ),
-            ft.Row(
-                controls=day_checkboxes,
-                wrap=True,
-                spacing=8,
-                run_spacing=5
-            )
-        ],
-        spacing=8,
-        visible=False
-    )
-
-    month_day_field = ft.Dropdown(
-        hint_text="Выберите число",
-        expand=True,
-        height=theme.INPUT_HEIGHT,
-        bgcolor=theme.INPUT_BG,
-        border=ft.OutlineInputBorder(
-            border_radius=theme.INPUT_RADIUS,
-            side=ft.BorderSide(
-                color=theme.BORDER,
-                width=theme.INPUT_BORDER_WIDTH
-            )
-        ),
-        text_size=theme.TEXT_SIZE,
-        options=[
-            ft.DropdownOption(key=str(day), text=str(day))
-            for day in range(1, 32)
-        ]
-    )
-
-    monthly_block = ft.Column(
-        controls=[
-            ft.Text(
-                "Число месяца",
-                size=theme.TEXT_SIZE,
-                color=theme.TEXT
-            ),
-            month_day_field
-        ],
-        spacing=8,
-        visible=False
-    )
-
     name_block = ft.Column(
         controls=[
             ft.Text(
@@ -168,15 +107,6 @@ def main(page: ft.Page):
         text_align=ft.TextAlign.CENTER
     )
 
-    def change_period(e):
-        weekly_block.visible = period_field.value == "weekly"
-        monthly_block.visible = period_field.value == "monthly"
-
-        message.value = ""
-        page.update()
-
-    period_field.on_select = change_period
-
     def save_habit(e):
         name = (name_field.value or "").strip()
         period = period_field.value
@@ -184,41 +114,45 @@ def main(page: ft.Page):
         if not name:
             message.value = "Введите название привычки!"
             message.color = theme.DANGER
+            page.update()
+            return
 
-        elif period == "weekly" and not any(
-            checkbox.value for checkbox in day_checkboxes
-        ):
-            message.value = "Выберите хотя бы один день недели!"
+        frequency_values = {
+            "daily": 1,
+            "weekly": 7,
+            "monthly": 30
+        }
+
+        frequency_days = frequency_values.get(period)
+
+        if frequency_days is None:
+            message.value = "Выберите периодичность!"
             message.color = theme.DANGER
+            page.update()
+            return
 
-        elif period == "monthly" and not month_day_field.value:
-            message.value = "Выберите число месяца!"
-            message.color = theme.DANGER
+        db = SessionLocal()
 
-        else:
-            message.value = "Привычка сохранена!"
-            message.color = theme.SUCCESS
-
-            if period == "weekly":
-                selected_days = [
-                    full_name
-                    for checkbox, (short_name, full_name)
-                    in zip(day_checkboxes, days)
-                    if checkbox.value
-                ]
-            else:
-                selected_days = []
-
-            month_day = (
-                int(month_day_field.value)
-                if period == "monthly"
-                else None
+        try:
+            create_habit(
+                db=db,
+                user_id=USER_ID,
+                title=name,
+                frequency_days=frequency_days
             )
 
-            print("Название:", name)
-            print("Периодичность:", period)
-            print("Дни недели:", selected_days)
-            print("Число месяца:", month_day)
+            message.value = "Привычка успешно сохранена!"
+            message.color = theme.SUCCESS
+            name_field.value = ""
+
+        except Exception as error:
+            db.rollback()
+            message.value = "Не удалось сохранить привычку."
+            message.color = theme.DANGER
+            print("Ошибка сохранения привычки:", error)
+
+        finally:
+            db.close()
 
         page.update()
 
@@ -237,8 +171,6 @@ def main(page: ft.Page):
             ft.Container(height=25),
             name_block,
             period_block,
-            weekly_block,
-            monthly_block,
             ft.Container(height=15),
             save_button,
             message
