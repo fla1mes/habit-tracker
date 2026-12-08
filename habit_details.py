@@ -1,8 +1,19 @@
 import flet as ft
 import theme
 
-def build_habit_details_view(page: ft.Page, habit, on_back, on_edit):
+from datetime import date, timedelta
+from database.session import SessionLocal
+from database.models import HabitLog
+from services.habit_service import (
+    get_habit_by_id,
+    calculate_streak,
+    mark_habit_completed
+)
 
+USER_ID = 1  # Временно, до подключения авторизации
+HABIT_ID = 1  # Временно, позже будет передаваться выбранная привычка
+
+def build_habit_details_view(page: ft.Page, habit, on_back, on_edit):
     page.bgcolor = theme.BACKGROUND
     page.padding = 16
     page.scroll = ft.ScrollMode.AUTO
@@ -13,9 +24,30 @@ def build_habit_details_view(page: ft.Page, habit, on_back, on_edit):
             return min(page.width - 40, 400)
         return 400
 
-    habit_name = habit["name"]
-    habit_period = habit.get("period", "Ежедневно")
-    streak = habit.get("streak", 0)
+    period_names = {
+        1: "Ежедневно",
+        7: "Еженедельно",
+        30: "Ежемесячно"
+    }
+
+    db = SessionLocal()
+
+    try:
+        db_habit = get_habit_by_id(db, HABIT_ID, USER_ID)
+        habit_name = db_habit.title
+        habit_period = period_names.get(
+            db_habit.frequency_days, "Ежедневно"
+        )
+        streak = calculate_streak(db, HABIT_ID)
+
+    except Exception as error:
+        print("Ошибка загрузки привычки:", error)
+        habit_name = habit.get("name", "Привычка не найдена")
+        habit_period = habit.get("period", "—")
+        streak = habit.get("streak", 0)
+
+    finally:
+        db.close()
 
     back_button = ft.IconButton(
         icon=ft.Icons.ARROW_BACK,
@@ -98,15 +130,45 @@ def build_habit_details_view(page: ft.Page, habit, on_back, on_edit):
         weight=ft.FontWeight.BOLD
     )
 
-    days = [
-        ("Понедельник", True),
-        ("Вторник", True),
-        ("Среда", True),
-        ("Четверг", True),
-        ("Пятница", True),
-        ("Суббота", True),
-        ("Воскресенье", False)
+    weekdays = [
+        "Понедельник",
+        "Вторник",
+        "Среда",
+        "Четверг",
+        "Пятница",
+        "Суббота",
+        "Воскресенье"
     ]
+
+    today = date.today()
+    days = []
+
+    def load_history():
+        days.clear()
+
+        db = SessionLocal()
+
+        try:
+            logs = db.query(HabitLog).filter(
+                HabitLog.habit_id == HABIT_ID
+            ).all()
+
+            completed_dates = {
+                log.completed_date for log in logs
+            }
+
+            for offset in range(6, -1, -1):
+                current_date = today - timedelta(days=offset)
+
+                days.append((
+                    weekdays[current_date.weekday()],
+                    current_date in completed_dates
+                ))
+
+        finally:
+            db.close()
+
+    load_history()
 
     history_list = ft.Column(spacing=12)
 
@@ -155,16 +217,28 @@ def build_habit_details_view(page: ft.Page, habit, on_back, on_edit):
     )
 
     def mark_completed(e):
-        if not days[-1][1]:
-            days[-1] = (days[-1][0], True)
-            habit["streak"] = habit.get("streak", 0) + 1
-            streak_value.value = f"🔥 {habit['streak']} дней"
+        db = SessionLocal()
+
+        try:
+            mark_habit_completed(db, HABIT_ID, USER_ID)
+
+            new_streak = calculate_streak(db, HABIT_ID)
+            streak_value.value = f"🔥 {new_streak} дней"
+
             message.value = "Привычка выполнена!"
             message.color = theme.SUCCESS
+
+            load_history()
             update_history()
-        else:
-            message.value = "Привычка уже выполнена!"
-            message.color = theme.TEXT_SECONDARY
+
+        except Exception as error:
+            db.rollback()
+            message.value = "Не удалось отметить выполнение"
+            message.color = theme.DANGER
+            print("Ошибка:", error)
+
+        finally:
+            db.close()
 
         page.update()
 
