@@ -2,34 +2,32 @@ import flet as ft
 import theme
 from datetime import datetime
 
-
-def build_main_view(page: ft.Page, user_name: str, on_settings, on_add_habit, on_tab_change, on_habit_click):
+def build_main_view(
+    page: ft.Page,
+    user_name: str,
+    habits,
+    on_settings,
+    on_add_habit,
+    on_tab_change,
+    on_habit_click
+):
     """
-    Главный экран (вкладка "Активные") строго по макету.
-    user_name - имя пользователя
-    on_settings - заглушка для шестерёнки
-    on_add_habit - заглушка для кнопки "+"
-    on_tab_change - заглушка для переключения вкладок
-    on_habit_click - заглушка для нажатия на привычку (переход на экран детали)
+    Главный экран (вкладка «Активные»).
+
+    habits - общий список привычек из main.py.
     """
 
-    #Заглушка: данные активных привычек
-    habits = [
-        {"name": "Пить воду", "streak": 5},
-        {"name": "Зарядка", "streak": 12},
-        {"name": "Читать 20 мин", "streak": 3},
-    ]
-
-    #Дата
+    # Дата
     months = [
         "января", "февраля", "марта", "апреля",
         "мая", "июня", "июля", "августа",
         "сентября", "октября", "ноября", "декабря"
     ]
+
     today = datetime.now()
     date_text = f"{today.day} {months[today.month - 1]}"
 
-    #Шапка: приветствие + шестерёнка
+    # Шапка
     greeting = ft.Column(
         controls=[
             ft.Text(
@@ -70,11 +68,15 @@ def build_main_view(page: ft.Page, user_name: str, on_settings, on_add_habit, on
             value=False,
             check_color=theme.SUCCESS,
             fill_color=ft.Colors.TRANSPARENT,
-            border_side=ft.BorderSide(1, theme.TEXT_SECONDARY),
-            on_change=lambda e: print(f"Привычка '{habit['name']}' отмечена.")
+            border_side=ft.BorderSide(
+                1,
+                theme.TEXT_SECONDARY
+            ),
+            on_change=lambda e: print(
+                f"Привычка '{habit['name']}' отмечена."
+            )
         )
 
-        # Контейнер карточки
         card = ft.Container(
             content=ft.Row(
                 controls=[
@@ -88,53 +90,64 @@ def build_main_view(page: ft.Page, user_name: str, on_settings, on_add_habit, on
                     ),
                     ft.Row(
                         controls=[
-                            ft.Icon(ft.Icons.LOCAL_FIRE_DEPARTMENT, color=theme.ACCENT, size=16),
+                            ft.Icon(
+                                ft.Icons.LOCAL_FIRE_DEPARTMENT,
+                                color=theme.ACCENT,
+                                size=16
+                            ),
                             ft.Text(
-                                str(habit["streak"]),
+                                str(habit.get("streak", 0)),
                                 size=theme.SMALL_TEXT_SIZE,
                                 color=theme.TEXT_SECONDARY,
                                 weight=ft.FontWeight.BOLD,
                                 font_family=theme.FONT
-                            ),
+                            )
                         ],
-                        spacing=2,
-                    ),
+                        spacing=2
+                    )
                 ],
                 alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER
             ),
             bgcolor=theme.INPUT_BG,
             border=ft.Border.all(1, theme.BORDER),
             border_radius=theme.INPUT_RADIUS,
             padding=12,
             on_click=lambda e: on_habit_click(habit),
-            ink=False,
+            ink=False
         )
+
         return card
 
     for habit in habits:
-        habit_list.controls.append(create_habit_card(habit))
+        habit_list.controls.append(
+            create_habit_card(habit)
+        )
 
     # Вкладки
-    tab_buttons = {}
-
     def create_tab(name, is_active=False):
-        tab = ft.Container(
+        return ft.Container(
             content=ft.Text(
                 name,
                 size=theme.SUBTITLE_SIZE,
-                color=ft.Colors.WHITE if is_active else theme.TEXT_SECONDARY,
+                color=(
+                    ft.Colors.WHITE
+                    if is_active
+                    else theme.TEXT_SECONDARY
+                ),
                 font_family=theme.FONT
             ),
-            bgcolor=theme.PRIMARY if is_active else theme.INPUT_BG,
+            bgcolor=(
+                theme.PRIMARY
+                if is_active
+                else theme.INPUT_BG
+            ),
             border_radius=theme.BUTTON_RADIUS,
             padding=10,
             alignment=ft.Alignment.CENTER,
             expand=True,
             on_click=lambda e: on_tab_change(name)
         )
-        tab_buttons[name] = tab
-        return tab
 
     tabs = ft.Row(
         controls=[
@@ -145,17 +158,29 @@ def build_main_view(page: ft.Page, user_name: str, on_settings, on_add_habit, on
         spacing=8
     )
 
-    # Сборка экрана
+    # Кнопка добавления
+    add_habit_button = ft.Button(
+        content="Добавить привычку",
+        width=theme.BUTTON_WIDTH,
+        height=theme.BUTTON_HEIGHT,
+        bgcolor=theme.PRIMARY,
+        color=theme.BACKGROUND,
+        on_click=lambda e: on_add_habit()
+    )
+
     content = ft.Column(
         controls=[
             header,
             ft.Container(height=12),
             tabs,
             ft.Container(height=10),
-            habit_list
+            habit_list,
+            ft.Container(height=15),
+            add_habit_button
         ],
         spacing=5,
-        expand=True
+        expand=True,
+        horizontal_alignment=ft.CrossAxisAlignment.CENTER
     )
 
     return ft.Container(
