@@ -39,5 +39,4 @@ copyright = "Copyright (C) 2023-2026 by Flet"
 # macOS tile and the Android background layer. Defaults to white.
 # icon_background = "#ffffff"
 
-[tool.flet.app]
-path = "src"
+
