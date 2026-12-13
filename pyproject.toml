@@ -1,5 +1,5 @@
 [project]
-name = "Habit Tracker"
+name = "Habit_Tracker"
 version = "1.0.0"
 description = "Habir Tracker App"
 readme = "README.md"
@@ -28,7 +28,7 @@ pythonpath = ["src"]
 
 [tool.flet]
 org = "habit_tracker_app"
-product = "Habit Tracker"
+product = "Habit_Tracker"
 company = "Flet"
 copyright = "Copyright (C) 2023-2026 by Flet"
 
