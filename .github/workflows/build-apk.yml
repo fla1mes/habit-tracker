@@ -1,0 +1,33 @@
+name: Build Flet APK
+
+on:
+  push:
+    branches: [ main, master ] # Запускать при пуше в основную ветку
+  workflow_dispatch: # Позволяет запускать сборку вручную кнопкой в GitHub
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      # 1. Клонируем код
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # 2. Собираем APK с помощью официального экшена Flet
+      - name: Build APK
+        id: build
+        uses: flet-dev/flet-build-action@v1
+        with:
+          target: apk
+          # Версия Python для сборщика (не обязательно совпадает с версией в приложении)
+          runner-python-version: "3.12"
+          # Номер сборки (берется из номера запуска в GitHub)
+          build-number: ${{ github.run_number }}
+
+      # 3. Загружаем готовый файл как артефакт, чтобы его можно было скачать
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: flet-app-apk
+          path: ${{ steps.build.outputs.archive-path }}
+          if-no-files-found: error
