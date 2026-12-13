@@ -8,7 +8,7 @@ authors = [
     { name = "Flet developer", email = "you@example.com" }
 ]
 dependencies = [
-    "flet>=1.1.2", "bcrypt==4.0.1", "sqlalchemy", "passlib"
+    "flet>=1.1.2", "sqlalchemy", "passlib"
 ]
 
 [dependency-groups]
