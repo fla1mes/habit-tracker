@@ -1,8 +1,8 @@
 import flet as ft
 import theme
 
-from database.session import SessionLocal
-from database.models import User
+from database.session import SessionLocal, engine, Base
+from database.models import User, models
 from services.habit_service import get_user_habits
 
 from login import build_login_view
@@ -19,6 +19,8 @@ def main(page: ft.Page):
     page.title = "Habit Tracker"
     page.bgcolor = theme.BACKGROUND
     page.padding = 0
+
+    Base.metadata.create_all(bind=engine)
 
     def load_active_habits():
         db = SessionLocal()
