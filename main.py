@@ -2,7 +2,7 @@ import flet as ft
 import theme
 
 from database.session import SessionLocal, engine, Base
-from database.models import User, models
+from database.models import User
 from services.habit_service import get_user_habits
 
 from login import build_login_view
